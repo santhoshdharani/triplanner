@@ -2,12 +2,12 @@
 import { openDB } from 'idb';
 
 const DB_NAME = 'TravelPlannerDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 // Initialize the database
 const initDB = async () => {
   return openDB(DB_NAME, DB_VERSION, {
-    upgrade(db) {
+    upgrade(db, oldVersion) {
       // Trips store
       if (!db.objectStoreNames.contains('trips')) {
         const tripsStore = db.createObjectStore('trips', { keyPath: 'trip_id' });
@@ -29,6 +29,22 @@ const initDB = async () => {
       // Pending sync store (for offline changes)
       if (!db.objectStoreNames.contains('pendingSync')) {
         db.createObjectStore('pendingSync', { keyPath: 'id', autoIncrement: true });
+      }
+      
+      // Map tiles cache store
+      if (!db.objectStoreNames.contains('mapTiles')) {
+        const tilesStore = db.createObjectStore('mapTiles', { keyPath: 'tileKey' });
+        tilesStore.createIndex('zoom', 'zoom');
+        tilesStore.createIndex('coordinates', 'coordinates');
+        tilesStore.createIndex('timestamp', 'timestamp');
+      }
+      
+      // Map locations cache store
+      if (!db.objectStoreNames.contains('mapLocations')) {
+        const locationsStore = db.createObjectStore('mapLocations', { keyPath: 'locationId' });
+        locationsStore.createIndex('destination', 'destination');
+        locationsStore.createIndex('coordinates', 'coordinates');
+        locationsStore.createIndex('timestamp', 'timestamp');
       }
     },
   });
@@ -160,6 +176,15 @@ export const syncPendingChanges = async (api) => {
           break;
         case 'DELETE_NOTE':
           await api.notesApi.delete(action.data.noteId);
+          break;
+        case 'SAVE_GUIDE_BOOKING':
+          await api.guidesApi.book(action.data);
+          break;
+        case 'SAVE_REVIEW':
+          await api.guidesApi.review(action.data);
+          break;
+        case 'UPDATE_SAFETY_REPORT':
+          // Skip safety report updates during sync since they're real-time
           break;
         default:
           console.log('Unknown action type:', action.type);

@@ -137,6 +137,128 @@ class SafetyService:
                 "Trust your instincts",
                 "Keep emergency contacts handy"
             ]
+        },
+        "bali": {
+            "overall_score": 7,
+            "emergency_numbers": {
+                "police": "110",
+                "ambulance": "118",
+                "tourist_police": "0361-222222",
+                "tourist_helpline": "1500511"
+            },
+            "safe_areas": [
+                "Ubud", "Seminyak", "Sanur", "Canggu", "Kuta (daytime)"
+            ],
+            "areas_to_avoid_at_night": [
+                "Kuta beach area after dark", "Legian street late at night"
+            ],
+            "solo_friendly_spots": [
+                "Tegallalang Rice Terraces", "Sacred Monkey Forest", 
+                "Tanah Lot Temple", "Ubud Market"
+            ],
+            "general_tips": [
+                "Use reputable transportation services",
+                "Be cautious of motorcycle theft",
+                "Respect temple customs and dress codes",
+                "Stay hydrated in tropical climate"
+            ],
+            "women_specific_tips": [
+                "Avoid wearing revealing clothing outside beaches",
+                "Be aware of motorbike snatch thefts",
+                "Choose well-lit paths at night",
+                "Use trusted tour operators for remote areas"
+            ]
+        },
+        "singapore": {
+            "overall_score": 9,
+            "emergency_numbers": {
+                "police": "999",
+                "ambulance": "995",
+                "tourist_helpline": "+65 6737 3333"
+            },
+            "safe_areas": [
+                "Orchard Road", "Marina Bay", "Sentosa", "Chinatown",
+                "Little India", "Clarke Quay"
+            ],
+            "areas_to_avoid_at_night": [
+                "Red light districts during late hours"
+            ],
+            "solo_friendly_spots": [
+                "Gardens by the Bay", "Singapore Zoo",
+                "National Museum", "Botanic Gardens"
+            ],
+            "general_tips": [
+                "Singapore is very safe with low crime rates",
+                "Public transportation is reliable and safe",
+                "Chew gum restrictions apply",
+                "Tipping is not customary"
+            ],
+            "women_specific_tips": [
+                "Very safe for women travelers",
+                "Women-only taxi services available",
+                "Public transport is safe at night",
+                "Keep valuables secure in crowded areas"
+            ]
+        },
+        "dubai": {
+            "overall_score": 8,
+            "emergency_numbers": {
+                "police": "999", 
+                "ambulance": "998",
+                "tourist_police": "+971 4 282 7777",
+                "tourist_helpline": "800 4455"
+            },
+            "safe_areas": [
+                "Downtown Dubai", "Dubai Marina", "Jumeirah Beach",
+                "Mall of Emirates", "Palm Jumeirah"
+            ],
+            "areas_to_avoid_at_night": [
+                "Al Karama late at night", "Deira old district after dark"
+            ],
+            "solo_friendly_spots": [
+                "Burj Khalifa", "Dubai Mall", "Dubai Fountain",
+                "Dubai Museum", "Spice Souk"
+            ],
+            "general_tips": [
+                "Respect Islamic culture and laws",
+                "Public displays of affection are frowned upon",
+                "Alcohol consumption restricted to licensed venues",
+                "Dress modestly in public places"
+            ],
+            "women_specific_tips": [
+                "Dress conservatively in public spaces",
+                "Avoid traveling alone to remote areas",
+                "Keep copies of passport and visa",
+                "Understand local laws regarding women"
+            ]
+        }
+    }
+    
+    # Crime heat map data for cities
+    CRIME_HEAT_MAP = {
+        "paris": {
+            "high_crime_areas": ["Gare du Nord", "Châtelet-Les Halles", "Pigalle", "Barbès-Rochechouart"],
+            "crime_types": ["pickpocketing", "scams", "aggressive begging"],
+            "peak_times": ["evening", "weekends"],
+            "safety_tips": ["Keep belongings secure", "Avoid tourist traps", "Use licensed taxis"]
+        },
+        "bangkok": {
+            "high_crime_areas": ["Khlong Toei", "Patpong", "Nana Plaza"],
+            "crime_types": ["scams", "theft", "tuk-tuk overcharging"],
+            "peak_times": ["night", "rainy season"],
+            "safety_tips": ["Use official transportation", "Negotiate taxi fares", "Beware of touts"]
+        },
+        "tokyo": {
+            "high_crime_areas": ["Kabukicho", "Roppongi"],
+            "crime_types": ["drunk harassment", "scams"],
+            "peak_times": ["late night", "weekends"],
+            "safety_tips": ["Stay alert in crowded areas", "Avoid isolated alleys"]
+        },
+        "bali": {
+            "high_crime_areas": ["Kuta beachfront", "Legian street"],
+            "crime_types": ["motorcycle theft", "scams", "drunk driving"],
+            "peak_times": ["night", "weekends"],
+            "safety_tips": ["Secure hotel room doors", "Use registered drivers"]
         }
     }
     
@@ -151,6 +273,50 @@ class SafetyService:
         
         # Return default safety info
         return SafetyService.CITY_SAFETY_DATA["default"]
+    
+    @staticmethod
+    def get_crime_heat_map(city: str) -> Dict[str, Any]:
+        """Get crime heat map data for a city"""
+        city_lower = city.lower().strip()
+        
+        if city_lower in SafetyService.CRIME_HEAT_MAP:
+            return SafetyService.CRIME_HEAT_MAP[city_lower]
+        
+        # Return default heat map info
+        return {
+            "high_crime_areas": [],
+            "crime_types": ["general theft"],
+            "peak_times": ["night"],
+            "safety_tips": ["Stay aware of surroundings"]
+        }
+    
+    @staticmethod
+    def get_travel_advisories(city: str) -> List[Dict[str, Any]]:
+        """Get travel advisories for a city (mock for now, would connect to government APIs)"""
+        city_lower = city.lower().strip()
+        
+        # Mock data - in real implementation, this would connect to government travel advisory APIs
+        advisories = {
+            "paris": [
+                {"level": "normal", "message": "Standard precautions advised", "date": "2024-01-15"},
+                {"level": "caution", "message": "Increased demonstrations in Champs-Elysées area", "date": "2024-01-10"}
+            ],
+            "bangkok": [
+                {"level": "normal", "message": "Standard precautions advised", "date": "2024-01-15"},
+                {"level": "advisory", "message": "Flooding risks during monsoon season", "date": "2024-01-08"}
+            ],
+            "tokyo": [
+                {"level": "normal", "message": "Standard precautions advised", "date": "2024-01-15"}
+            ],
+            "bali": [
+                {"level": "normal", "message": "Standard precautions advised", "date": "2024-01-15"},
+                {"level": "caution", "message": "Volcanic activity monitoring in Mount Agung area", "date": "2024-01-12"}
+            ]
+        }
+        
+        return advisories.get(city_lower, [
+            {"level": "normal", "message": "Standard precautions advised", "date": "2024-01-15"}
+        ])
     
     @staticmethod
     def calculate_place_safety_score(
@@ -350,6 +516,32 @@ class SafetyService:
             "police": "911",
             "ambulance": "911"
         })
+
+    @staticmethod
+    def get_real_time_weather_alerts(city: str) -> List[Dict[str, Any]]:
+        """Get real-time weather alerts for a city (would connect to weather API in real implementation)"""
+        import random
+        from datetime import datetime
+        
+        # Mock data - in real implementation, this would connect to weather APIs
+        alerts = {
+            "bali": [
+                {"type": "rain", "severity": "moderate", "description": "Heavy rainfall expected this evening", "expires": "2024-01-15T22:00:00Z"},
+                {"type": "wind", "severity": "high", "description": "Strong winds in coastal areas", "expires": "2024-01-15T20:00:00Z"}
+            ],
+            "tokyo": [
+                {"type": "temperature", "severity": "low", "description": "Cold snap expected tonight", "expires": "2024-01-15T08:00:00Z"}
+            ],
+            "paris": [
+                {"type": "fog", "severity": "moderate", "description": "Reduced visibility expected in morning", "expires": "2024-01-15T10:00:00Z"}
+            ],
+            "bangkok": [
+                {"type": "heat", "severity": "high", "description": "High temperatures expected", "expires": "2024-01-15T18:00:00Z"},
+                {"type": "rain", "severity": "severe", "description": "Thunderstorms forecasted", "expires": "2024-01-15T16:00:00Z"}
+            ]
+        }
+        
+        return alerts.get(city.lower(), [])
 
 
 # Singleton instance

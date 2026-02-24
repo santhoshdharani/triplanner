@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 from enum import Enum
@@ -31,16 +31,80 @@ class BudgetRange(str, Enum):
     LUXURY = "luxury"
 
 
+# ── Value normalisation helpers ────────────────────────────────────────────────
+
+_INTEREST_MAP = {
+    "culture": "culture", "food": "food", "adventure": "adventure",
+    "shopping": "shopping", "relaxation": "relaxation",
+    # frontend-only aliases
+    "nature": "adventure", "nightlife": "culture", "photography": "culture",
+    "wellness": "relaxation", "history": "culture", "art": "culture",
+    "sports": "adventure", "music": "culture",
+}
+
+_MOOD_MAP = {
+    "relaxed": "relaxed", "energetic": "energetic", "adventurous": "adventurous",
+    "chill": "relaxed", "explorer": "energetic", "adventure": "adventurous",
+    "culture": "energetic", "foodie": "relaxed", "budget": "relaxed",
+}
+
+_PERSONA_MAP = {
+    "budget_nomad": "budget_nomad", "culture_explorer": "culture_explorer",
+    "digital_nomad": "digital_nomad", "weekend_tripper": "weekend_tripper",
+    # frontend aliases
+    "luxury": "culture_explorer", "backpacker": "budget_nomad",
+    "budget": "budget_nomad", "moderate": "culture_explorer",
+}
+
+_BUDGET_MAP = {
+    "budget": "budget", "moderate": "moderate", "luxury": "luxury",
+}
+
+
 # Request Models
 class ItineraryRequest(BaseModel):
+    """
+    Flexible itinerary request that accepts both strict enum values and
+    the broader set of strings the frontend may send, normalising them
+    before they reach the AI service.
+    """
+    model_config = {"extra": "ignore"}   # silently drop unknown fields (origin, route_summary, …)
+
     destination: str = Field(..., description="Destination city")
     duration: int = Field(..., ge=1, le=30, description="Trip duration in days")
-    interests: List[InterestType] = Field(..., description="User interests")
-    budget_range: BudgetRange = Field(..., description="Budget range")
-    mood: MoodType = Field(..., description="Travel mood")
-    persona: TravelPersona = Field(..., description="Travel persona")
+    interests: List[str] = Field(default=["culture"], description="User interests")
+    budget_range: str = Field(default="moderate", description="Budget range")
+    mood: str = Field(default="relaxed", description="Travel mood")
+    persona: str = Field(default="culture_explorer", description="Travel persona")
     safety_mode: bool = Field(default=False, description="Enable women safety mode")
+    travel_mode: str = Field(default="balanced", description="Travel mode: balanced, fast, relaxed")
     start_date: Optional[str] = Field(None, description="Trip start date")
+
+    @field_validator("interests", mode="before")
+    @classmethod
+    def normalise_interests(cls, v):
+        if not v:
+            return ["culture"]
+        raw = [v] if isinstance(v, str) else list(v)
+        mapped = list(dict.fromkeys(
+            _INTEREST_MAP.get(str(x).lower(), "culture") for x in raw
+        ))
+        return mapped or ["culture"]
+
+    @field_validator("mood", mode="before")
+    @classmethod
+    def normalise_mood(cls, v):
+        return _MOOD_MAP.get(str(v).lower(), "relaxed") if v else "relaxed"
+
+    @field_validator("budget_range", mode="before")
+    @classmethod
+    def normalise_budget(cls, v):
+        return _BUDGET_MAP.get(str(v).lower(), "moderate") if v else "moderate"
+
+    @field_validator("persona", mode="before")
+    @classmethod
+    def normalise_persona(cls, v):
+        return _PERSONA_MAP.get(str(v).lower(), "culture_explorer") if v else "culture_explorer"
 
 
 class ReplanRequest(BaseModel):
@@ -52,6 +116,13 @@ class ReplanRequest(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(..., description="User message")
+    trip_id: Optional[str] = Field(None, description="Current trip context")
+    user_id: Optional[str] = Field(None, description="User ID for chat history persistence")
+    conversation_history: List[Dict[str, str]] = Field(default=[], description="Previous messages")
+
+
+class RegenerateRequest(BaseModel):
+    original_message: str = Field(..., description="Original user message to regenerate response for")
     trip_id: Optional[str] = Field(None, description="Current trip context")
     conversation_history: List[Dict[str, str]] = Field(default=[], description="Previous messages")
 
@@ -108,6 +179,13 @@ class Place(BaseModel):
     is_instagram_spot: bool = False
     image_url: Optional[str] = None
     transport_to_next: Optional[Dict[str, Any]] = None
+    # ── Enhanced place detail fields (all Optional for backward compatibility) ──
+    time_period: Optional[str] = None        # morning | afternoon | evening | night
+    address: Optional[str] = None            # "Temple Street, Old Quarter, District 1"
+    opening_hours: Optional[str] = None      # "9:00 AM – 5:30 PM | Closed on Mondays"
+    rating: Optional[float] = None           # 1.0 – 5.0 (real-world rating)
+    crowd_level: Optional[str] = None        # low | medium | high
+    best_visiting_time: Optional[str] = None # "Early morning before 9 AM to avoid crowds"
 
 
 class DayItinerary(BaseModel):
@@ -119,6 +197,9 @@ class DayItinerary(BaseModel):
     total_cost: float
     energy_level: str  # low, medium, high
     weather_backup: Optional[str] = None
+    # ── Enhanced day detail fields ────────────────────────────────────────────
+    insider_tips: Optional[List[str]] = None  # Local secrets & route-specific insights
+    local_tips: Optional[List[str]] = None    # Practical hidden advice (food, shortcuts, timing)
 
 
 class BudgetBreakdown(BaseModel):
@@ -189,6 +270,7 @@ class HiddenGem(BaseModel):
     local_tip: Optional[str]
     best_time_to_visit: Optional[str]
     submitted_by: str
+    upvotes: int = 0
 
 
 class ChatResponse(BaseModel):
@@ -203,4 +285,19 @@ class Note(BaseModel):
     content: str
     reminder_time: Optional[datetime]
     location: Optional[Dict[str, float]]
+    created_at: datetime
+
+
+class GemReview(BaseModel):
+    review_id: str
+    gem_id: str
+    user_id: str
+    rating: float = Field(..., ge=1, le=5)
+    comment: str
+    created_at: datetime
+
+
+class GemVote(BaseModel):
+    gem_id: str
+    user_id: str
     created_at: datetime

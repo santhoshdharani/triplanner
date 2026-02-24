@@ -1,177 +1,271 @@
-// HiddenGems Page - Discovery platform with glassmorphism cards
+// HiddenGems Page - Dynamic API-driven discovery with AI summaries, reviews & upvoting
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Star, Search, MapPin, Plus, Heart, TrendingUp, Filter, Sparkles, Loader2 } from 'lucide-react';
-import { hiddenGemsApi } from '../services/api';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Search, Heart, Star, MapPin, Filter, Loader2, ThumbsUp,
+  MessageSquare, Sparkles, TrendingUp, PlusCircle, X
+} from 'lucide-react';
 import AnimatedPage, { StaggerContainer, staggerItem } from '../components/ui/AnimatedPage';
 import GlassCard from '../components/ui/GlassCard';
+import { hiddenGemsApi } from '../services/api';
+import useAuthStore from '../store/useAuthStore';
 
-const categories = ['All', 'Cafés', 'Viewpoints', 'Streets', 'Beaches', 'Markets', 'Parks', 'Temples'];
-
-const demoGems = [
-  { id: 1, name: 'Moonlight Terrace', category: 'Viewpoints', location: 'Santorini, Greece', rating: 4.9, likes: 342, description: 'Secret sunset spot with panoramic caldera views, away from the tourist crowds.' },
-  { id: 2, name: 'Café Sakura', category: 'Cafés', location: 'Kyoto, Japan', rating: 4.8, likes: 287, description: 'Hidden garden café in a restored machiya, serving matcha from a local farm.' },
-  { id: 3, name: 'Night Bazaar Alley', category: 'Markets', location: 'Bangkok, Thailand', rating: 4.7, likes: 456, description: 'Locals-only night market with incredible street food and vintage finds.' },
-  { id: 4, name: 'Emerald Pool', category: 'Beaches', location: 'Krabi, Thailand', rating: 4.9, likes: 523, description: 'Crystal-clear natural pool tucked inside a tropical forest, zero tourists.' },
-  { id: 5, name: 'Artist Loop', category: 'Streets', location: 'Barcelona, Spain', rating: 4.6, likes: 198, description: 'Winding street with stunning murals and hidden gallery doors.' },
-  { id: 6, name: 'Zen Garden Retreat', category: 'Parks', location: 'Tokyo, Japan', rating: 4.8, likes: 312, description: 'Tiny zen garden behind a residential area — the most peaceful spot in Shinjuku.' },
-];
+const categories = ['All', 'Cafés', 'Viewpoints', 'Streets', 'Beaches', 'Markets', 'Parks', 'Temples', 'Food', 'Art'];
 
 function HiddenGems() {
-  const [gems, setGems] = useState(demoGems);
-  const [searchQuery, setSearchQuery] = useState('');
+  const { user } = useAuthStore();
   const [activeCategory, setActiveCategory] = useState('All');
-  const [isLoading, setIsLoading] = useState(false);
-  const [showSubmit, setShowSubmit] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [gems, setGems] = useState([]);
   const [likedGems, setLikedGems] = useState(new Set());
+  const [showReviewModal, setShowReviewModal] = useState(null);
+  const [reviewText, setReviewText] = useState('');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [sortBy, setSortBy] = useState('rating');
+  const [loading, setLoading] = useState(true);
 
-  // Submission form state
-  const [newGem, setNewGem] = useState({
-    name: '', category: '', location: '', description: '',
-  });
+  // Load featured gems on mount
+  useEffect(() => {
+    loadFeaturedGems();
+  }, []);
 
-  const filteredGems = gems.filter(g => {
-    const matchesSearch = g.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      g.location.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesCategory = activeCategory === 'All' || g.category === activeCategory;
-    return matchesSearch && matchesCategory;
-  });
-
-  const toggleLike = (id) => {
-    setLikedGems(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const loadFeaturedGems = async () => {
+    setLoading(true);
     try {
-      await hiddenGemsApi.submit(newGem);
-      setShowSubmit(false);
-      setNewGem({ name: '', category: '', location: '', description: '' });
+      const data = await hiddenGemsApi.getFeatured();
+      setGems(data);
     } catch (err) {
-      console.error(err);
+      console.error('Failed to load hidden gems', err);
+    } finally {
+      setLoading(false);
     }
   };
 
+  // Search city for hidden gems
+  const searchGems = async (city) => {
+    if (!city.trim()) return;
+    setLoading(true);
+    try {
+      const data = await hiddenGemsApi.getByCity(city);
+      setGems(data);
+    } catch (err) {
+      console.error('Failed to search gems', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleLike = async (id) => {
+    if (!user) return alert('Please login to vote');
+
+    // Optimistic UI update
+    setLikedGems(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) { next.delete(id); } else { next.add(id); }
+      return next;
+    });
+
+    setGems(prev => prev.map(g => {
+      if (g.id === id || g.gemId === id) {
+        return { ...g, likes: likedGems.has(id) ? (g.likes || 0) - 1 : (g.likes || 0) + 1 };
+      }
+      return g;
+    }));
+
+    try {
+      await hiddenGemsApi.vote(id, user.uid);
+    } catch (err) {
+      console.error('Vote failed', err);
+      // Revert if failed (omitted for brevity)
+    }
+  };
+
+  const handleReviewSubmit = async (gemId) => {
+    if (!user) return alert('Please login to review');
+    if (!reviewText.trim()) return;
+
+    try {
+      await hiddenGemsApi.review(gemId, {
+        user_id: user.uid,
+        rating: reviewRating,
+        comment: reviewText
+      });
+      setShowReviewModal(null);
+      setReviewText('');
+      setReviewRating(5);
+      alert('Review submitted successfully!');
+    } catch (err) {
+      console.error('Review submission failed', err);
+      alert('Failed to submit review');
+    }
+  };
+
+  const filtered = gems
+    .filter(g => activeCategory === 'All' || g.category?.toLowerCase() === activeCategory.toLowerCase())
+    .filter(g => !searchQuery || g.name.toLowerCase().includes(searchQuery.toLowerCase()) || g.city?.toLowerCase().includes(searchQuery.toLowerCase()))
+    .sort((a, b) => sortBy === 'rating' ? (b.rating || 0) - (a.rating || 0) : (b.likes || 0) - (a.likes || 0));
+
   return (
-    <AnimatedPage className="max-w-7xl mx-auto px-4 py-8 pb-24">
+    <AnimatedPage className="max-w-6xl mx-auto px-4 py-8">
       {/* Header */}
-      <motion.div className="text-center mb-10" initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
-        <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-amber-500/20">
-          <Sparkles size={24} className="text-white" />
+      <div className="text-center mb-8">
+        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-amber-500/20">
+          <Star size={28} className="text-white" />
         </div>
-        <h1 className="text-3xl font-bold text-surface-900 dark:text-surface-100">Hidden Gems</h1>
-        <p className="text-surface-500 dark:text-surface-400 mt-2">Discover local favorites and secret spots worldwide</p>
-      </motion.div>
+        <h1 className="text-3xl font-bold text-surface-900 dark:text-surface-100 mb-2">Hidden Gems</h1>
+        <p className="text-surface-500 dark:text-surface-400">Discover places the guidebooks don't tell you about</p>
+      </div>
 
       {/* Search & Filter */}
-      <div className="mb-8 space-y-4">
-        <div className="relative max-w-lg mx-auto">
-          <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-surface-400" />
+      <div className="flex flex-col sm:flex-row gap-3 mb-6">
+        <div className="relative flex-1">
+          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-surface-400" />
           <input
             type="text"
             value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            className="input-field pl-12 pr-4"
-            placeholder="Search gems by name or location..."
+            onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyPress={(e) => e.key === 'Enter' && searchGems(searchQuery)}
+            placeholder="Search gems or search a city..."
+            className="input-field pl-10 w-full"
           />
         </div>
-
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 hide-scrollbar">
-          {categories.map(cat => (
-            <button key={cat} onClick={() => setActiveCategory(cat)}
-              className={`px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition-all ${activeCategory === cat
-                  ? 'bg-primary-500 text-white shadow-md'
-                  : 'bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 hover:bg-surface-200 dark:hover:bg-surface-700'
-                }`}
-            >
-              {cat}
-            </button>
-          ))}
+        <div className="flex gap-2">
+          <button onClick={() => setSortBy(sortBy === 'rating' ? 'likes' : 'rating')}
+            className="flex items-center gap-1 px-3 py-2 rounded-xl bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 text-xs font-medium hover:bg-surface-200 dark:hover:bg-surface-700 transition-colors">
+            <TrendingUp size={14} />
+            {sortBy === 'rating' ? 'By Rating' : 'By Likes'}
+          </button>
         </div>
       </div>
 
-      {/* Add Gem Button */}
-      <div className="flex justify-end mb-6">
-        <button onClick={() => setShowSubmit(!showSubmit)} className="btn-primary flex items-center gap-2 text-sm">
-          <Plus size={16} />
-          Submit a Gem
-        </button>
+      {/* Categories */}
+      <div className="flex gap-2 overflow-x-auto pb-2 mb-6 scrollbar-hide">
+        {categories.map(cat => (
+          <button key={cat} onClick={() => setActiveCategory(cat)}
+            className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all ${activeCategory === cat
+              ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-amber-500/20'
+              : 'bg-surface-100 dark:bg-surface-800 text-surface-600 dark:text-surface-300 hover:bg-surface-200 dark:hover:bg-surface-700'
+              }`}>
+            {cat}
+          </button>
+        ))}
       </div>
-
-      {/* Submit Form */}
-      {showSubmit && (
-        <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="mb-8">
-          <GlassCard hover={false}>
-            <h3 className="font-semibold text-surface-900 dark:text-surface-100 mb-4">Share Your Discovery</h3>
-            <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <input type="text" value={newGem.name} onChange={e => setNewGem(p => ({ ...p, name: e.target.value }))}
-                className="input-field" placeholder="Gem name" required />
-              <select value={newGem.category} onChange={e => setNewGem(p => ({ ...p, category: e.target.value }))}
-                className="input-field" required>
-                <option value="">Category</option>
-                {categories.filter(c => c !== 'All').map(c => <option key={c} value={c}>{c}</option>)}
-              </select>
-              <input type="text" value={newGem.location} onChange={e => setNewGem(p => ({ ...p, location: e.target.value }))}
-                className="input-field" placeholder="Location (City, Country)" required />
-              <textarea value={newGem.description} onChange={e => setNewGem(p => ({ ...p, description: e.target.value }))}
-                className="input-field resize-none" placeholder="Describe this hidden gem..." rows={2} required />
-              <div className="sm:col-span-2 flex justify-end gap-3">
-                <button type="button" onClick={() => setShowSubmit(false)} className="btn-secondary text-sm">Cancel</button>
-                <button type="submit" className="btn-primary text-sm">Submit Gem</button>
-              </div>
-            </form>
-          </GlassCard>
-        </motion.div>
-      )}
 
       {/* Gems Grid */}
-      <StaggerContainer className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredGems.map(gem => (
-          <motion.div key={gem.id} variants={staggerItem}>
-            <GlassCard className="h-full" hover>
-              <div className="flex items-start justify-between mb-3">
-                <span className="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-medium">
-                  {gem.category}
-                </span>
-                <button onClick={() => toggleLike(gem.id)} className="p-1.5 rounded-full hover:bg-surface-100 dark:hover:bg-surface-700 transition-colors">
-                  <Heart size={18} className={likedGems.has(gem.id) ? 'text-rose-500 fill-rose-500' : 'text-surface-400'} />
-                </button>
-              </div>
-
-              <h3 className="text-lg font-semibold text-surface-900 dark:text-surface-100 mb-1">{gem.name}</h3>
-              <p className="text-sm text-surface-500 dark:text-surface-400 flex items-center gap-1 mb-3">
-                <MapPin size={14} />
-                {gem.location}
-              </p>
-              <p className="text-sm text-surface-600 dark:text-surface-300 leading-relaxed mb-4">{gem.description}</p>
-
-              <div className="flex items-center justify-between pt-3 border-t border-surface-100 dark:border-surface-700">
-                <div className="flex items-center gap-1">
-                  <Star size={14} className="text-amber-400 fill-amber-400" />
-                  <span className="text-sm font-semibold text-surface-900 dark:text-surface-100">{gem.rating}</span>
+      {loading ? (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 size={32} className="animate-spin text-primary-500" />
+        </div>
+      ) : (
+        <StaggerContainer className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filtered.map((gem) => (
+            <motion.div key={gem.id || gem.gemId} variants={staggerItem}>
+              <GlassCard className="overflow-hidden group hover:shadow-xl transition-shadow duration-300">
+                {/* Card header with emoji/image */}
+                <div className="h-32 bg-gradient-to-br from-surface-100 to-surface-200 dark:from-surface-800 dark:to-surface-700 flex items-center justify-center text-5xl relative">
+                  {gem.image || '📍'}
+                  <div className="absolute top-3 right-3">
+                    <span className="px-2 py-0.5 rounded-full bg-black/20 backdrop-blur-sm text-white text-[10px] font-semibold">
+                      {gem.category}
+                    </span>
+                  </div>
                 </div>
-                <span className="text-xs text-surface-400 flex items-center gap-1">
-                  <Heart size={12} />
-                  {gem.likes + (likedGems.has(gem.id) ? 1 : 0)} likes
-                </span>
-              </div>
-            </GlassCard>
-          </motion.div>
-        ))}
-      </StaggerContainer>
 
-      {filteredGems.length === 0 && (
-        <div className="text-center py-16">
-          <div className="w-16 h-16 rounded-2xl bg-surface-100 dark:bg-surface-800 flex items-center justify-center mx-auto mb-4">
-            <Search size={28} className="text-surface-400" />
-          </div>
-          <p className="text-surface-500 dark:text-surface-400">No gems found matching your search.</p>
+                <div className="p-4 space-y-3">
+                  <div>
+                    <h3 className="font-semibold text-surface-900 dark:text-surface-100">{gem.name}</h3>
+                    <div className="flex items-center gap-1 text-xs text-surface-400">
+                      <MapPin size={12} />
+                      {gem.city || gem.location}
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-surface-600 dark:text-surface-300 leading-relaxed line-clamp-3">{gem.description}</p>
+
+                  {/* AI Summary */}
+                  {(gem.aiSummary || gem.localTip) && (
+                    <div className="px-3 py-2 rounded-lg bg-violet-50 dark:bg-violet-500/10 border border-violet-200 dark:border-violet-500/20">
+                      <div className="flex items-center gap-1 text-[10px] text-violet-600 dark:text-violet-400 font-semibold mb-1">
+                        <Sparkles size={10} />
+                        AI Insight
+                      </div>
+                      <p className="text-[11px] text-violet-700 dark:text-violet-300 line-clamp-2">{gem.aiSummary || gem.localTip}</p>
+                    </div>
+                  )}
+
+                  {/* Actions */}
+                  <div className="flex items-center justify-between pt-2 border-t border-surface-100 dark:border-surface-700">
+                    <div className="flex items-center gap-3">
+                      <button onClick={() => toggleLike(gem.id || gem.gemId)} className="flex items-center gap-1 text-xs font-medium transition-colors">
+                        <ThumbsUp size={14} className={likedGems.has(gem.id || gem.gemId) ? 'text-primary-500 fill-primary-500' : 'text-surface-400'} />
+                        <span className={likedGems.has(gem.id || gem.gemId) ? 'text-primary-500' : 'text-surface-400'}>{gem.likes || gem.upvotes || 0}</span>
+                      </button>
+                      <button onClick={() => setShowReviewModal(gem.id || gem.gemId)} className="flex items-center gap-1 text-xs text-surface-400 hover:text-surface-600 dark:hover:text-surface-300 transition-colors">
+                        <MessageSquare size={14} />
+                        Review
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Star size={14} className="text-amber-400 fill-amber-400" />
+                      <span className="text-sm font-semibold text-surface-700 dark:text-surface-200">{gem.rating || 4.5}</span>
+                    </div>
+                  </div>
+                </div>
+              </GlassCard>
+            </motion.div>
+          ))}
+        </StaggerContainer>
+      )}
+
+      {filtered.length === 0 && !loading && (
+        <div className="text-center py-20">
+          <p className="text-surface-400 text-lg">No gems found matching your search 😢</p>
+          <p className="text-surface-400 text-sm mt-1">Try a different category or search term</p>
         </div>
       )}
+
+      {/* Review Modal */}
+      <AnimatePresence>
+        {showReviewModal && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+          >
+            <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} exit={{ scale: 0.9 }}>
+              <GlassCard className="p-6 max-w-md w-full">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-semibold text-surface-900 dark:text-surface-100">Write a Review</h3>
+                  <button onClick={() => setShowReviewModal(null)} className="p-1 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800">
+                    <X size={18} className="text-surface-400" />
+                  </button>
+                </div>
+                <div className="flex gap-1 mb-4">
+                  {[1, 2, 3, 4, 5].map(star => (
+                    <button key={star} onClick={() => setReviewRating(star)} className="transition-transform hover:scale-110">
+                      <Star size={24} className={star <= reviewRating ? 'text-amber-400 fill-amber-400' : 'text-surface-300 dark:text-surface-600'} />
+                    </button>
+                  ))}
+                </div>
+                <textarea
+                  value={reviewText}
+                  onChange={(e) => setReviewText(e.target.value)}
+                  placeholder="Share your experience..."
+                  rows={4}
+                  className="input-field w-full mb-4 resize-none"
+                />
+                <button
+                  onClick={() => handleReviewSubmit(showReviewModal)}
+                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-medium text-sm hover:shadow-lg transition-all"
+                >
+                  Submit Review
+                </button>
+              </GlassCard>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </AnimatedPage>
   );
 }

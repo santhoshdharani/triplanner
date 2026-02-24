@@ -4,7 +4,7 @@ import { Routes, Route, Link, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Home as HomeIcon, Map, Shield, Star, StickyNote,
-  MessageCircle, DollarSign, Menu, X, User, LogOut, Compass
+  MessageCircle, DollarSign, Menu, X, User, LogOut, Compass, WifiOff
 } from 'lucide-react';
 import { useTrip } from './context/TripContext';
 import { useTheme } from './context/ThemeContext';
@@ -55,7 +55,8 @@ function Navigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const userMenuRef = useRef(null);
-  const { state, actions } = useTrip();
+  const { state } = useTrip();
+  const { actions } = useTrip();
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -118,11 +119,22 @@ function Navigation() {
 
           {/* Right section */}
           <div className="flex items-center gap-2">
-            {/* Online indicator */}
-            <div
-              className={`w-2 h-2 rounded-full ${state.isOnline ? 'bg-emerald-500' : 'bg-surface-400'}`}
-              title={state.isOnline ? 'Online' : 'Offline'}
-            />
+            {/* Online indicator and sync controls */}
+            <div className="flex items-center gap-2">
+              {!state.isOnline && (
+                <button 
+                  onClick={() => actions.syncOfflineData()}
+                  className="p-1.5 rounded-lg hover:bg-surface-100 dark:hover:bg-surface-800 transition-colors text-xs text-surface-500"
+                  title="Sync pending changes"
+                >
+                  ⏱️ {/* Shows pending changes when offline */}
+                </button>
+              )}
+              <div
+                className={`w-2 h-2 rounded-full ${state.isOnline ? 'bg-emerald-500' : 'bg-surface-400'}`}
+                title={state.isOnline ? 'Online' : 'Offline'}
+              />
+            </div>
 
             {/* Theme toggle */}
             <ThemeToggle />
@@ -242,10 +254,19 @@ function Navigation() {
 
 function App() {
   const location = useLocation();
+  const { state } = useTrip();
 
   return (
     <div className="min-h-screen bg-surface-50 dark:bg-surface-950 transition-colors duration-300">
       <Navigation />
+      
+      {/* Offline notification */}
+      {!state.isOnline && (
+        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 bg-yellow-500 text-white rounded-full flex items-center gap-2 shadow-lg animate-fadeIn">
+          <WifiOff size={16} />
+          <span>Offline Mode Active</span>
+        </div>
+      )}
 
       <Suspense fallback={<PageLoader />}>
         <AnimatePresence mode="wait">

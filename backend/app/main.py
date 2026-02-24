@@ -7,10 +7,15 @@ FastAPI Backend Entry Point
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.services.firebase_service import init_firebase
-from app.routes import itinerary, plans, guides, hidden_gems, chatbot
+from app.routes import itinerary, plans, guides, hidden_gems, chatbot, budget, safety, rewards, notes, offline, geo, user
+from app.utils.exceptions import BaseAppException
+from app.utils.logging import logger
 
 settings = get_settings()
 
@@ -31,7 +36,7 @@ app = FastAPI(
     title=settings.app_name,
     description="""
     AI-powered travel planning for solo travelers.
-    
+
     Features:
     - Personalized itinerary generation
     - Safety-aware recommendations
@@ -55,13 +60,71 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Include routers
 app.include_router(itinerary.router)
 app.include_router(plans.router)
 app.include_router(guides.router)
 app.include_router(hidden_gems.router)
 app.include_router(chatbot.router)
+app.include_router(budget.router)
+app.include_router(safety.router)
+app.include_router(rewards.router)
+app.include_router(notes.router)
+app.include_router(offline.router)
+app.include_router(geo.router)
+app.include_router(user.router)
 
+
+# Error handlers
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request, exc):
+    logger.error(
+        f"HTTP Exception: {exc.status_code}",
+        status_code=exc.status_code,
+        detail=exc.detail,
+        url=str(request.url)
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"success": False, "error": exc.detail, "status_code": exc.status_code}
+    )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request, exc):
+    logger.error(
+        "Validation Error",
+        errors=exc.errors(),
+        url=str(request.url)
+    )
+    return JSONResponse(
+        status_code=422,
+        content={"success": False, "error": "Validation Error", "details": exc.errors()}
+    )
+
+@app.exception_handler(BaseAppException)
+async def app_exception_handler(request, exc):
+    logger.error(
+        f"Application Exception: {exc.message}",
+        error_message=exc.message,
+        status_code=exc.status_code,
+        url=str(request.url)
+    )
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"success": False, "error": exc.message, "status_code": exc.status_code}
+    )
+
+@app.exception_handler(Exception)
+async def general_exception_handler(request, exc):
+    logger.critical(
+        "Unhandled Exception",
+        error=str(exc),
+        url=str(request.url),
+        traceback=str(exc.__traceback__) if exc.__traceback__ else None
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"success": False, "error": "Internal Server Error", "status_code": 500}
+    )
 
 @app.get("/")
 async def root():
@@ -75,7 +138,14 @@ async def root():
             "plans": "/api/save-plan",
             "guides": "/api/guides/{city}",
             "hidden_gems": "/api/hidden-gems/{city}",
-            "chat": "/api/chat"
+            "chat": "/api/chat",
+            "geo_distance": "/api/geo/distance",
+            "geo_trip_summary": "/api/geo/trip-summary",
+            "geo_places": "/api/geo/places/nearby",
+            "user_profile": "/api/user/profile/{uid}",
+            "sos": "/api/safety/sos",
+            "budget_estimate": "/api/budget/estimate",
+            "exchange_rate": "/api/budget/exchange-rate",
         }
     }
 

@@ -1,181 +1,184 @@
-// BudgetView Page - Budget management with graphs
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Wallet, Plus, Trash2, DollarSign, TrendingUp, PieChart, ArrowUpRight, ArrowDownRight } from 'lucide-react';
-import AnimatedPage, { StaggerContainer, staggerItem } from '../components/ui/AnimatedPage';
+// BudgetView Page - Smart budget calculator with currency converter and AI estimates
+import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  DollarSign, TrendingUp, TrendingDown, ArrowRight, RefreshCw,
+  PieChart, AlertTriangle, Sparkles, Loader2, ChevronDown
+} from 'lucide-react';
+import AnimatedPage from '../components/ui/AnimatedPage';
 import GlassCard from '../components/ui/GlassCard';
+import BudgetPanel from '../components/BudgetPanel';
+import { budgetApi } from '../services/api';
 
-const defaultCategories = [
-  { name: 'Accommodation', emoji: '🏨', color: 'bg-blue-500', budget: 800, spent: 620 },
-  { name: 'Food & Dining', emoji: '🍽️', color: 'bg-amber-500', budget: 400, spent: 280 },
-  { name: 'Transport', emoji: '🚕', color: 'bg-emerald-500', budget: 300, spent: 190 },
-  { name: 'Activities', emoji: '🎭', color: 'bg-violet-500', budget: 500, spent: 350 },
-  { name: 'Shopping', emoji: '🛍️', color: 'bg-pink-500', budget: 200, spent: 150 },
-  { name: 'Miscellaneous', emoji: '📦', color: 'bg-cyan-500', budget: 150, spent: 80 },
+const currencies = ['USD', 'EUR', 'GBP', 'JPY', 'INR', 'AUD', 'CAD', 'THB', 'SGD', 'KRW', 'CNY', 'BRL'];
+const budgetModes = [
+  { id: 'budget', label: '🎒 Budget', desc: 'Hostels, street food, public transport', color: 'from-emerald-500 to-teal-500' },
+  { id: 'moderate', label: '🏨 Moderate', desc: 'Hotels, restaurants, mixed transport', color: 'from-blue-500 to-indigo-500' },
+  { id: 'luxury', label: '✨ Luxury', desc: 'Boutique hotels, fine dining, private transfers', color: 'from-amber-500 to-orange-500' },
 ];
 
 function BudgetView() {
-  const [categories, setCategories] = useState(defaultCategories);
-  const [showAdd, setShowAdd] = useState(false);
-  const [newExpense, setNewExpense] = useState({ category: '', amount: '' });
+  const [destination, setDestination] = useState('');
+  const [duration, setDuration] = useState(3);
+  const [budgetMode, setBudgetMode] = useState('moderate');
+  const [currency, setCurrency] = useState('USD');
+  const [travelers, setTravelers] = useState(1);
+  const [estimate, setEstimate] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  const totalBudget = categories.reduce((a, c) => a + c.budget, 0);
-  const totalSpent = categories.reduce((a, c) => a + c.spent, 0);
-  const remaining = totalBudget - totalSpent;
-  const spentPercent = Math.round((totalSpent / totalBudget) * 100);
+  // Currency converter state
+  const [convertFrom, setConvertFrom] = useState('USD');
+  const [convertTo, setConvertTo] = useState('EUR');
+  const [convertAmount, setConvertAmount] = useState(100);
+  const [convertResult, setConvertResult] = useState(null);
 
-  const handleAddExpense = (e) => {
-    e.preventDefault();
-    if (!newExpense.category || !newExpense.amount) return;
-    setCategories(prev => prev.map(c =>
-      c.name === newExpense.category
-        ? { ...c, spent: c.spent + parseFloat(newExpense.amount) }
-        : c
-    ));
-    setNewExpense({ category: '', amount: '' });
-    setShowAdd(false);
+  const fetchEstimate = async () => {
+    if (!destination.trim()) return;
+    setLoading(true);
+    try {
+      const data = await budgetApi.estimate({
+        destination, duration, budget_mode: budgetMode, currency, num_travelers: travelers,
+      });
+      setEstimate(data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
   };
 
+  const convertCurrency = async () => {
+    try {
+      const data = await budgetApi.exchangeRate(convertFrom, convertTo, convertAmount);
+      setConvertResult(data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  useEffect(() => {
+    if (convertAmount > 0) convertCurrency();
+  }, [convertFrom, convertTo, convertAmount]);
+
+
+
   return (
-    <AnimatedPage className="max-w-5xl mx-auto px-4 py-8 pb-24">
+    <AnimatedPage className="max-w-5xl mx-auto px-4 py-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-2xl font-bold text-surface-900 dark:text-surface-100 flex items-center gap-2">
-            <Wallet size={24} className="text-emerald-500" />
-            Budget Tracker
-          </h1>
-          <p className="text-surface-500 dark:text-surface-400 text-sm mt-1">Manage your trip expenses</p>
+      <div className="text-center mb-8">
+        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-emerald-500/20">
+          <DollarSign size={28} className="text-white" />
         </div>
-        <button onClick={() => setShowAdd(!showAdd)} className="btn-primary flex items-center gap-2 text-sm">
-          <Plus size={16} /> Add Expense
-        </button>
+        <h1 className="text-3xl font-bold text-surface-900 dark:text-surface-100 mb-2">Smart Budget</h1>
+        <p className="text-surface-500 dark:text-surface-400">AI-powered trip cost estimation with real-time conversion</p>
       </div>
 
-      {/* Overview Cards */}
-      <StaggerContainer className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
-        <motion.div variants={staggerItem}>
-          <GlassCard hover={false}>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-blue-100 dark:bg-blue-500/15 flex items-center justify-center">
-                <DollarSign size={22} className="text-blue-500" />
-              </div>
-              <div>
-                <p className="text-xs text-surface-400 font-medium">Total Budget</p>
-                <p className="text-2xl font-bold text-surface-900 dark:text-surface-100">${totalBudget.toLocaleString()}</p>
-              </div>
-            </div>
-          </GlassCard>
-        </motion.div>
-        <motion.div variants={staggerItem}>
-          <GlassCard hover={false}>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-rose-100 dark:bg-rose-500/15 flex items-center justify-center">
-                <ArrowUpRight size={22} className="text-rose-500" />
-              </div>
-              <div>
-                <p className="text-xs text-surface-400 font-medium">Spent</p>
-                <p className="text-2xl font-bold text-rose-600 dark:text-rose-400">${totalSpent.toLocaleString()}</p>
-              </div>
-            </div>
-          </GlassCard>
-        </motion.div>
-        <motion.div variants={staggerItem}>
-          <GlassCard hover={false}>
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-500/15 flex items-center justify-center">
-                <ArrowDownRight size={22} className="text-emerald-500" />
-              </div>
-              <div>
-                <p className="text-xs text-surface-400 font-medium">Remaining</p>
-                <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">${remaining.toLocaleString()}</p>
-              </div>
-            </div>
-          </GlassCard>
-        </motion.div>
-      </StaggerContainer>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left: Input Form */}
+        <div className="lg:col-span-1 space-y-4">
+          <GlassCard className="p-5 space-y-4">
+            <h3 className="font-semibold text-surface-900 dark:text-surface-100">Trip Details</h3>
 
-      {/* Chart + Add Form */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        {/* Donut Chart */}
-        <GlassCard hover={false} className="lg:col-span-1 flex flex-col items-center justify-center">
-          <div className="relative w-40 h-40 mb-4">
-            <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-              <circle cx="50" cy="50" r="42" fill="none" strokeWidth="10"
-                className="stroke-surface-200 dark:stroke-surface-700" />
-              <circle cx="50" cy="50" r="42" fill="none" strokeWidth="10"
-                strokeDasharray={`${spentPercent * 2.64} 264`} strokeLinecap="round"
-                className={spentPercent > 90 ? 'stroke-rose-500' : spentPercent > 70 ? 'stroke-amber-500' : 'stroke-emerald-500'}
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <span className="text-3xl font-bold text-surface-900 dark:text-surface-100">{spentPercent}%</span>
-              <span className="text-xs text-surface-400">used</span>
+            <div>
+              <label className="text-xs font-medium text-surface-500 mb-1 block">Destination</label>
+              <input type="text" value={destination} onChange={e => setDestination(e.target.value)}
+                placeholder="e.g. Tokyo, Paris, Bangkok..."
+                className="input-field w-full" />
             </div>
-          </div>
-          <p className="text-sm text-surface-500 dark:text-surface-400 text-center">
-            ${remaining.toLocaleString()} left of ${totalBudget.toLocaleString()}
-          </p>
-        </GlassCard>
 
-        {/* Categories */}
-        <div className="lg:col-span-2 space-y-3">
-          {categories.map((cat, i) => {
-            const percent = Math.round((cat.spent / cat.budget) * 100);
-            return (
-              <motion.div key={cat.name} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.05 }}
-                className="flex items-center gap-4 p-4 rounded-xl bg-white dark:bg-surface-800/50 border border-surface-100 dark:border-surface-700"
-              >
-                <span className="text-2xl">{cat.emoji}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-sm font-medium text-surface-900 dark:text-surface-100">{cat.name}</span>
-                    <span className="text-xs text-surface-400">${cat.spent} / ${cat.budget}</span>
-                  </div>
-                  <div className="h-2 bg-surface-100 dark:bg-surface-700 rounded-full overflow-hidden">
-                    <motion.div
-                      className={`h-full rounded-full ${percent > 90 ? 'bg-rose-500' : percent > 70 ? 'bg-amber-500' : 'bg-emerald-500'}`}
-                      initial={{ width: 0 }}
-                      animate={{ width: `${Math.min(percent, 100)}%` }}
-                      transition={{ duration: 0.6, delay: i * 0.05 }}
-                    />
-                  </div>
-                </div>
-                <span className={`text-xs font-semibold ${percent > 90 ? 'text-rose-500' : percent > 70 ? 'text-amber-500' : 'text-emerald-500'}`}>
-                  {percent}%
-                </span>
-              </motion.div>
-            );
-          })}
-        </div>
-      </div>
+            <div className="flex gap-3">
+              <div className="flex-1">
+                <label className="text-xs font-medium text-surface-500 mb-1 block">Days</label>
+                <input type="number" min={1} max={30} value={duration} onChange={e => setDuration(parseInt(e.target.value) || 1)}
+                  className="input-field w-full" />
+              </div>
+              <div className="flex-1">
+                <label className="text-xs font-medium text-surface-500 mb-1 block">Travelers</label>
+                <input type="number" min={1} max={10} value={travelers} onChange={e => setTravelers(parseInt(e.target.value) || 1)}
+                  className="input-field w-full" />
+              </div>
+            </div>
 
-      {/* Add Expense Form */}
-      {showAdd && (
-        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-          <GlassCard hover={false}>
-            <h3 className="font-semibold text-surface-900 dark:text-surface-100 mb-4">Add Expense</h3>
-            <form onSubmit={handleAddExpense} className="flex flex-col sm:flex-row gap-4">
-              <select value={newExpense.category}
-                onChange={e => setNewExpense(p => ({ ...p, category: e.target.value }))}
-                className="input-field flex-1" required
-              >
-                <option value="">Select category</option>
-                {categories.map(c => <option key={c.name} value={c.name}>{c.emoji} {c.name}</option>)}
+            <div>
+              <label className="text-xs font-medium text-surface-500 mb-1 block">Currency</label>
+              <select value={currency} onChange={e => setCurrency(e.target.value)} className="input-field w-full">
+                {currencies.map(c => <option key={c} value={c}>{c}</option>)}
               </select>
-              <div className="relative flex-1">
-                <DollarSign size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-surface-400" />
-                <input type="number" value={newExpense.amount}
-                  onChange={e => setNewExpense(p => ({ ...p, amount: e.target.value }))}
-                  className="input-field pl-10" placeholder="Amount" min="0" step="0.01" required
-                />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium text-surface-500 mb-2 block">Budget Mode</label>
+              <div className="space-y-2">
+                {budgetModes.map(mode => (
+                  <button key={mode.id} onClick={() => setBudgetMode(mode.id)}
+                    className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 transition-all text-left ${budgetMode === mode.id
+                      ? 'border-primary-500 bg-primary-50 dark:bg-primary-500/10'
+                      : 'border-surface-200 dark:border-surface-700 hover:border-surface-300 dark:hover:border-surface-600'
+                      }`}>
+                    <span className="text-lg">{mode.label.split(' ')[0]}</span>
+                    <div>
+                      <p className="text-sm font-medium text-surface-900 dark:text-surface-100">{mode.label.split(' ').slice(1).join(' ')}</p>
+                      <p className="text-[10px] text-surface-400">{mode.desc}</p>
+                    </div>
+                  </button>
+                ))}
               </div>
-              <button type="submit" className="btn-primary text-sm">Add</button>
-            </form>
+            </div>
+
+            <button onClick={fetchEstimate} disabled={loading || !destination.trim()}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-medium hover:shadow-lg hover:shadow-emerald-500/20 transition-all disabled:opacity-50">
+              {loading ? <Loader2 size={18} className="animate-spin mx-auto" /> : '💡 Calculate Budget'}
+            </button>
           </GlassCard>
-        </motion.div>
-      )}
+
+          {/* Currency Converter */}
+          <GlassCard className="p-5 space-y-3">
+            <h3 className="font-semibold text-surface-900 dark:text-surface-100 flex items-center gap-2">
+              <RefreshCw size={16} className="text-primary-500" /> Currency Converter
+            </h3>
+            <div className="flex items-center gap-2">
+              <div className="flex-1">
+                <input type="number" value={convertAmount} onChange={e => setConvertAmount(parseFloat(e.target.value) || 0)}
+                  className="input-field w-full" />
+              </div>
+              <select value={convertFrom} onChange={e => setConvertFrom(e.target.value)} className="input-field w-20 text-xs">
+                {currencies.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div className="flex items-center justify-center">
+              <ArrowRight size={16} className="text-surface-400 rotate-90" />
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex-1 p-3 rounded-xl bg-surface-100 dark:bg-surface-800 text-lg font-bold text-surface-900 dark:text-surface-100">
+                {convertResult ? convertResult.converted.toLocaleString() : '—'}
+              </div>
+              <select value={convertTo} onChange={e => setConvertTo(e.target.value)} className="input-field w-20 text-xs">
+                {currencies.map(c => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            {convertResult && (
+              <p className="text-[10px] text-surface-400 text-center">1 {convertFrom} = {convertResult.rate} {convertTo}</p>
+            )}
+          </GlassCard>
+        </div>
+
+        {/* Right: Results */}
+        <div className="lg:col-span-2 space-y-5">
+          {estimate ? (
+            <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+              <BudgetPanel estimate={estimate} />
+            </motion.div>
+          ) : (
+            <div className="flex flex-col items-center justify-center py-20 text-center">
+              <div className="w-20 h-20 rounded-2xl bg-surface-100 dark:bg-surface-800 flex items-center justify-center mb-4">
+                <PieChart size={32} className="text-surface-300 dark:text-surface-600" />
+              </div>
+              <h3 className="text-lg font-medium text-surface-500 dark:text-surface-400 mb-1">No estimate yet</h3>
+              <p className="text-sm text-surface-400">Enter your destination and trip details to get a smart budget estimate</p>
+            </div>
+          )}
+        </div>
+      </div>
     </AnimatedPage>
   );
 }

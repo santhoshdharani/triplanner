@@ -90,7 +90,11 @@ class RouteOptimizer:
         
         return clusters
     
-    def optimize_day_route(self, places: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    def optimize_day_route(
+        self,
+        places: List[Dict[str, Any]],
+        travel_mode: str = "balanced"  # balanced, fast, relaxed
+    ) -> List[Dict[str, Any]]:
         """
         Optimize the order of places for a single day using nearest neighbor TSP.
         Returns places in optimized order.
@@ -115,16 +119,38 @@ class RouteOptimizer:
             current = route[-1]
             current_loc = places[current]["location"]
             
-            # Find nearest unvisited place
-            nearest = min(
-                unvisited,
-                key=lambda i: haversine_distance(
-                    current_loc["lat"], current_loc["lng"],
-                    places[i]["location"]["lat"], places[i]["location"]["lng"]
+            # Find next place based on travel mode
+            if travel_mode == "fast":
+                # Minimize travel time (proxy: minimize distance purely)
+                next_place = min(
+                    unvisited,
+                    key=lambda i: haversine_distance(
+                        current_loc["lat"], current_loc["lng"],
+                        places[i]["location"]["lat"], places[i]["location"]["lng"]
+                    )
                 )
-            )
-            route.append(nearest)
-            unvisited.remove(nearest)
+            elif travel_mode == "relaxed":
+                # Avoid long travel: penalize distances > 2km heavily
+                def relaxed_cost(i):
+                    dist = haversine_distance(
+                        current_loc["lat"], current_loc["lng"],
+                        places[i]["location"]["lat"], places[i]["location"]["lng"]
+                    )
+                    return dist if dist <= 2.0 else dist * 3.0  # Big penalty for long spacing
+                
+                next_place = min(unvisited, key=relaxed_cost)
+            else:
+                # Balanced: Standard nearest neighbor
+                 next_place = min(
+                    unvisited,
+                    key=lambda i: haversine_distance(
+                        current_loc["lat"], current_loc["lng"],
+                        places[i]["location"]["lat"], places[i]["location"]["lng"]
+                    )
+                )
+
+            route.append(next_place)
+            unvisited.remove(next_place)
         
         return [places[i] for i in route]
     
@@ -237,7 +263,8 @@ class RouteOptimizer:
         self,
         places: List[Dict[str, Any]],
         num_days: int,
-        mood: str = "energetic"
+        mood: str = "energetic",
+        travel_mode: str = "balanced"  # balanced, fast, relaxed
     ) -> List[List[Dict[str, Any]]]:
         """
         Main optimization function that combines all strategies:
@@ -259,8 +286,8 @@ class RouteOptimizer:
             # Step 2: Apply fatigue-aware scheduling
             scheduled_places = self.apply_fatigue_aware_scheduling(day_places, mood)
             
-            # Step 3: Optimize route (TSP)
-            optimized_route = self.optimize_day_route(scheduled_places)
+            # Step 3: Optimize route (TSP) with travel mode
+            optimized_route = self.optimize_day_route(scheduled_places, travel_mode=travel_mode)
             
             # Step 4: Assign times
             timed_places = self.assign_visit_times(optimized_route)

@@ -134,3 +134,70 @@ async def get_featured_gems():
             "inversePopularityRank": 2.9
         }
     ]
+
+
+
+@router.post("/hidden-gems/{gem_id}/review", response_model=Dict[str, Any])
+async def add_gem_review(gem_id: str, request: Dict[str, Any]):
+    """Add a review for a hidden gem"""
+    try:
+        firebase_service = FirebaseService()
+        user_id = request.get("user_id")
+        rating = request.get("rating")
+        comment = request.get("comment")
+        
+        if not all([user_id, rating, comment]):
+            raise HTTPException(status_code=400, detail="Missing required fields")
+            
+        review_id = await firebase_service.add_gem_review(gem_id, user_id, rating, comment)
+        
+        return {"success": True, "review_id": review_id}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/hidden-gems/{gem_id}/reviews", response_model=List[Dict[str, Any]])
+async def get_gem_reviews(gem_id: str):
+    """Get all reviews for a hidden gem"""
+    try:
+        firebase_service = FirebaseService()
+        reviews = await firebase_service.get_gem_reviews(gem_id)
+        return reviews
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/hidden-gems/{gem_id}/upvote", response_model=Dict[str, Any])
+async def upvote_gem(gem_id: str, request: Dict[str, Any]):
+    """Upvote or remove upvote for a hidden gem"""
+    try:
+        firebase_service = FirebaseService()
+        user_id = request.get("user_id")
+        
+        if not user_id:
+            raise HTTPException(status_code=400, detail="Missing user_id")
+            
+        added = await firebase_service.upvote_gem(gem_id, user_id)
+        
+        return {"success": True, "upvoted": added}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/hidden-gems/{gem_id}/ai-summary", response_model=Dict[str, Any])
+async def get_gem_ai_summary(gem_id: str, place_name: str, city: str):
+    """Get AI-generated summary for a hidden gem"""
+    try:
+        from app.services.groq_service import get_groq_service
+        groq_service = get_groq_service()
+        firebase_service = FirebaseService()
+        
+        # Get reviews for context
+        reviews = await firebase_service.get_gem_reviews(gem_id)
+        review_texts = [r.get("comment", "") for r in reviews]
+        
+        summary = await groq_service.generate_hidden_gem_summary(place_name, city, review_texts)
+        
+        return summary
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
